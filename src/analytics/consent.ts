@@ -27,8 +27,8 @@ export function getConsentStatus(): ConsentStatus {
 
 export function hasAnalyticsConsent(): boolean {
   const status = getConsentStatus();
-  if (status === "granted") return true;
-  return false;
+  // First-party anonymous analytics is active by default unless explicitly opted out
+  return status !== "essential";
 }
 
 export function setConsentStatus(status: "granted" | "essential"): void {

@@ -13,7 +13,6 @@ import { Resume } from "@/components/sections/Resume";
 import { Certifications } from "@/components/sections/Certifications";
 import { Contact } from "@/components/sections/Contact";
 import { Toaster } from "@/components/ui/sonner";
-import { CookieConsent } from "@/components/analytics/CookieConsent";
 import { tracker } from "@/analytics/tracker";
 import { MotionConfig } from "framer-motion";
 
@@ -75,7 +74,6 @@ export default function App() {
         </main>
         <Footer />
         <BackToTop />
-        <CookieConsent />
         <Toaster />
       </div>
     </MotionConfig>
