@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Section } from "@/components/Section";
 import { personalInfo } from "@/data/portfolio";
+import { tracker } from "@/analytics/tracker";
 
 const schema = z.object({
   name: z.string().trim().min(1, "Please enter your name").max(100),
@@ -67,6 +68,7 @@ export function Contact() {
       }
 
       setStatus("sent");
+      tracker.trackContactSubmission();
       setForm({ name: "", email: "", message: "" });
       setTimeout(() => setStatus("idle"), 4000);
     } catch (error) {

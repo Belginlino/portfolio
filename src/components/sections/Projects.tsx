@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Section } from "@/components/Section";
 import { projects, type Project, type ProjectCategory } from "@/data/portfolio";
+import { tracker } from "@/analytics/tracker";
 
 const filters: ("All" | ProjectCategory)[] = ["All", "Web", "Python", "Automation", "AI"];
 
@@ -45,6 +46,11 @@ function getStatusBadge(status: Project["status"]) {
 export function Projects() {
   const [filter, setFilter] = useState<"All" | ProjectCategory>("All");
   const [active, setActive] = useState<Project | null>(null);
+
+  const openProject = (project: Project) => {
+    setActive(project);
+    tracker.trackProjectView(project.id, project.title);
+  };
 
   const visible =
     filter === "All" ? projects : projects.filter((p) => p.categories.includes(filter));
@@ -99,14 +105,14 @@ export function Projects() {
                 <div>
                   {/* Card Header / Image or Visual Banner */}
                   <div
-                    onClick={() => setActive(project)}
+                    onClick={() => openProject(project)}
                     className="relative block aspect-[16/10] w-full cursor-pointer overflow-hidden bg-[#1a1a1a]"
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        setActive(project);
+                        openProject(project);
                       }
                     }}
                     aria-label={`View full details for ${project.title}`}

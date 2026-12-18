@@ -1,3 +1,4 @@
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { BackToTop } from "@/components/BackToTop";
@@ -12,9 +13,50 @@ import { Resume } from "@/components/sections/Resume";
 import { Certifications } from "@/components/sections/Certifications";
 import { Contact } from "@/components/sections/Contact";
 import { Toaster } from "@/components/ui/sonner";
+import { CookieConsent } from "@/components/analytics/CookieConsent";
+import { tracker } from "@/analytics/tracker";
 import { MotionConfig } from "framer-motion";
 
+const AdminLayout = lazy(() => import("@/pages/admin/AdminLayout"));
+
+function isAdminPath(pathname: string): boolean {
+  return pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
 export default function App() {
+  const [isAdmin, setIsAdmin] = useState<boolean>(() =>
+    typeof window !== "undefined" ? isAdminPath(window.location.pathname) : false,
+  );
+
+  useEffect(() => {
+    const onPopState = () => {
+      setIsAdmin(isAdminPath(window.location.pathname));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      tracker.init();
+    }
+  }, [isAdmin]);
+
+  if (isAdmin) {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-[#0A0A0A] text-xs text-[#9A9A9A]">
+            Loading BELGIN Intelligence...
+          </div>
+        }
+      >
+        <AdminLayout />
+        <Toaster />
+      </Suspense>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative min-h-screen w-full max-w-full overflow-x-hidden bg-[#0A0A0A] text-[#F5F5F5] selection:bg-[#FF6A1A] selection:text-white">
@@ -33,6 +75,7 @@ export default function App() {
         </main>
         <Footer />
         <BackToTop />
+        <CookieConsent />
         <Toaster />
       </div>
     </MotionConfig>

@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "belgin-visitor-intelligence",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-12-01",
+  "observability": {
+    "enabled": true,
+  },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://belginlino.in,https://www.belginlino.in,http://localhost:5173,http://127.0.0.1:5173",
+    "RETENTION_DAYS": "90",
+    "CF_ACCESS_TEAM_DOMAIN": "",
+    "CF_ACCESS_AUD": "",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "belgin-visitor-db",
+      "database_id": "72b936c9-4b0d-4c1d-9357-5e8c4219e6c8",
+    },
+  ],
+  "triggers": {
+    "crons": ["30 15 * * *"],
+  },
+}
