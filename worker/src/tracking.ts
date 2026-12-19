@@ -1,4 +1,4 @@
-import { sendNewSessionAlert } from "./telegram";
+import { sendNewSessionAlert, sendSessionActivityUpdate } from "./telegram";
 import type { Env, TrackEventInput, TrackPayload } from "./types";
 
 export function getIstDateString(dateInput: Date = new Date()): string {
@@ -313,23 +313,26 @@ export async function processTrackBatch(
 
   await env.DB.batch(statements);
 
-  // 5. Async Telegram alert on new session only
-  if (isNewSession) {
-    ctx.waitUntil(
-      sendNewSessionAlert(env, env.DB, {
-        sessionId: payload.session_id,
-        isReturning,
-        startedAt: nowIso,
-        deviceCategory: payload.device_category,
-        browser: payload.browser,
-        os: payload.os,
-        country,
-        region,
-        landingPage,
-        sourceCategory,
-      }),
-    );
-  }
+  // 5. Async Telegram alert on new session + continuous live activity updates
+  ctx.waitUntil(
+    (async () => {
+      if (isNewSession) {
+        await sendNewSessionAlert(env, env.DB, {
+          sessionId: payload.session_id,
+          isReturning,
+          startedAt: nowIso,
+          deviceCategory: payload.device_category,
+          browser: payload.browser,
+          os: payload.os,
+          country,
+          region,
+          landingPage,
+          sourceCategory,
+        });
+      }
+      await sendSessionActivityUpdate(env, env.DB, payload.session_id, payload.events);
+    })(),
+  );
 
   return {
     acceptedEvents: payload.events.length,

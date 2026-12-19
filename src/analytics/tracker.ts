@@ -45,6 +45,7 @@ class VisitorTracker {
   private initialized = false;
   private lastTrackedPath: string | null = null;
   private inactivityTimer: number | null = null;
+  private viewedSections = new Set<string>(["home"]);
 
   init(): void {
     if (typeof window === "undefined" || this.initialized) return;
@@ -72,9 +73,76 @@ class VisitorTracker {
     window.addEventListener("online", this.handleOnline);
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
     window.addEventListener("pagehide", this.handlePageHide);
+    document.addEventListener("click", this.handleGlobalClick);
+    this.initSectionObserver();
 
     this.resetInactivityTimer();
   }
+
+  private initSectionObserver(): void {
+    if (typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!hasAnalyticsConsent()) return;
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.3) {
+            const id = entry.target.getAttribute("id");
+            if (id && !this.viewedSections.has(id)) {
+              this.viewedSections.add(id);
+              this.enqueue("section_view", `/#${id}`, { section_id: id });
+            }
+          }
+        }
+      },
+      { threshold: [0.3] },
+    );
+
+    const attach = () => {
+      document.querySelectorAll("main section[id]").forEach((el) => observer.observe(el));
+    };
+
+    if (document.readyState === "complete") {
+      attach();
+    } else {
+      window.addEventListener("load", attach, { once: true });
+    }
+    window.setTimeout(attach, 1000);
+  }
+
+  private handleGlobalClick = (e: MouseEvent): void => {
+    if (!hasAnalyticsConsent()) return;
+    const target = e.target as HTMLElement | null;
+    const anchor = target?.closest("a");
+    if (!anchor) return;
+
+    const href = anchor.getAttribute("href") || "";
+    if (!href) return;
+
+    if (anchor.hasAttribute("download") || href.toLowerCase().includes("resume.pdf")) {
+      this.enqueue("resume_download", getCurrentPathWithHash(), { file: "Belgin_Lino_Resume.pdf" });
+      return;
+    }
+
+    if (href.startsWith("mailto:")) {
+      this.enqueue("outbound_click", getCurrentPathWithHash(), {
+        label: "Email",
+        target: href.replace("mailto:", ""),
+      });
+      return;
+    }
+
+    if (anchor.target === "_blank" && href.startsWith("http")) {
+      const label =
+        anchor.getAttribute("aria-label") ||
+        anchor.textContent?.trim().slice(0, 40) ||
+        "External Link";
+      this.enqueue("outbound_click", getCurrentPathWithHash(), {
+        label,
+        target: href.slice(0, 120),
+      });
+    }
+  };
 
   private startTrackingSession(): void {
     const { isNewSession } = getOrCreateSession();

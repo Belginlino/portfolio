@@ -1,4 +1,4 @@
-import type { Env } from "./types";
+import type { Env, TrackEventInput } from "./types";
 
 function escapeHtml(text: string): string {
   return text
@@ -21,7 +21,8 @@ export function formatIstTimestamp(dateInput?: string | Date): string {
 export async function sendTelegramMessage(
   env: Env,
   htmlText: string,
-): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
+  replyToMessageId?: number | null,
+): Promise<{ ok: boolean; messageId?: number; skipped?: boolean; error?: string }> {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
     return { ok: false, skipped: true, error: "Telegram credentials not configured" };
   }
@@ -29,15 +30,20 @@ export async function sendTelegramMessage(
   const endpoint = `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`;
 
   try {
+    const payload: Record<string, unknown> = {
+      chat_id: env.TELEGRAM_CHAT_ID,
+      text: htmlText,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    };
+    if (replyToMessageId) {
+      payload.reply_to_message_id = replyToMessageId;
+    }
+
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: env.TELEGRAM_CHAT_ID,
-        text: htmlText,
-        parse_mode: "HTML",
-        disable_web_page_preview: true,
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!response.ok) {
@@ -45,7 +51,10 @@ export async function sendTelegramMessage(
       return { ok: false, error: `HTTP ${response.status}: ${errText}` };
     }
 
-    return { ok: true };
+    const json = (await response.json().catch(() => null)) as {
+      result?: { message_id?: number };
+    } | null;
+    return { ok: true, messageId: json?.result?.message_id };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Network error" };
   }
@@ -116,13 +125,79 @@ export async function sendNewSessionAlert(
 
     if (result.ok) {
       await db
-        .prepare("UPDATE sessions SET telegram_notified = 1 WHERE session_id = ?")
-        .bind(details.sessionId)
+        .prepare(
+          "UPDATE sessions SET telegram_notified = 1, telegram_message_id = ? WHERE session_id = ?",
+        )
+        .bind(result.messageId ?? null, details.sessionId)
         .run();
     }
   } catch {
     // Non-fatal logging error
   }
+}
+
+function formatActivityLine(ev: TrackEventInput): string | null {
+  switch (ev.event_name) {
+    case "page_navigation":
+      return `• Navigated to <code>${escapeHtml(ev.page_path)}</code>`;
+    case "section_view": {
+      const sec = ev.metadata?.section_id ? String(ev.metadata.section_id) : ev.page_path;
+      return `• Viewed section: <b>#${escapeHtml(sec)}</b>`;
+    }
+    case "project_view": {
+      const title = ev.metadata?.project_title
+        ? String(ev.metadata.project_title)
+        : ev.metadata?.project_id
+          ? String(ev.metadata.project_id)
+          : "Project";
+      return `• Opened project: <b>${escapeHtml(title)}</b>`;
+    }
+    case "resume_download":
+      return `• Downloaded Resume (PDF)`;
+    case "outbound_click": {
+      const label = ev.metadata?.label ? String(ev.metadata.label) : "External Link";
+      const target = ev.metadata?.target ? String(ev.metadata.target) : "";
+      return target
+        ? `• Clicked <b>${escapeHtml(label)}</b> (${escapeHtml(target)})`
+        : `• Clicked <b>${escapeHtml(label)}</b>`;
+    }
+    case "contact_submit":
+      return `• <b>Submitted Contact Form!</b>`;
+    case "session_end": {
+      const secs = typeof ev.duration_seconds === "number" ? ev.duration_seconds : 0;
+      return `• Left site (Total time: <b>${secs}s</b>)`;
+    }
+    default:
+      return null;
+  }
+}
+
+export async function sendSessionActivityUpdate(
+  env: Env,
+  db: D1Database,
+  sessionId: string,
+  events: TrackEventInput[],
+): Promise<void> {
+  const lines = events.map(formatActivityLine).filter((l): l is string => Boolean(l));
+  if (lines.length === 0) return;
+
+  let replyToId: number | null = null;
+  try {
+    const row = await db
+      .prepare("SELECT telegram_message_id FROM sessions WHERE session_id = ?")
+      .bind(sessionId)
+      .first<{ telegram_message_id: number | null }>();
+    replyToId = row?.telegram_message_id ?? null;
+  } catch {
+    // Proceed without reply_to_message_id
+  }
+
+  const message = [
+    `<b>Live Activity</b> · <code>${escapeHtml(sessionId.slice(0, 12))}</code>`,
+    ...lines,
+  ].join("\n");
+
+  await sendTelegramMessage(env, message, replyToId);
 }
 
 export interface DailySummaryPayload {

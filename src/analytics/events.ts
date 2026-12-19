@@ -2,7 +2,10 @@ export type AnalyticsEventName =
   | "session_start"
   | "page_view"
   | "page_navigation"
+  | "section_view"
   | "project_view"
+  | "resume_download"
+  | "outbound_click"
   | "contact_submit"
   | "session_end";
 

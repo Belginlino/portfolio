@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   page_views INTEGER NOT NULL DEFAULT 0,
   duration_seconds INTEGER NOT NULL DEFAULT 0,
   telegram_notified INTEGER NOT NULL DEFAULT 0,
+  telegram_message_id INTEGER,
   FOREIGN KEY (visitor_id) REFERENCES visitors(visitor_id) ON DELETE CASCADE
 );
 
